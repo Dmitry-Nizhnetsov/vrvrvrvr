@@ -2,7 +2,17 @@
 
 import sys
 import yaml
-from constants import MIN_ARGC_ASM, TEST_FLAG
+from constants import OP_LOAD_CONST, OP_READ_MEM
+from constants import OP_WRITE_MEM, OP_UNARY_MINUS
+from constants import MIN_ARGC_ASM, SHIFT_AMOUNT, TEST_FLAG
+from constants import BITS_CONST, BITS_OFFSET, BITS_ADDR
+from constants import SIZE_LOAD_CONST, SIZE_READ_MEM
+from constants import SIZE_WRITE_MEM, SIZE_UNARY_MINUS
+
+
+def mask(n):
+    """Return bitmask with n ones."""
+    return (1 << n) - 1
 
 
 def parse_arguments(argv):
@@ -37,6 +47,47 @@ def to_intermediate(program):
     return result
 
 
+def pack_load_const(value):
+    """Pack load_const command into 3 bytes."""
+    bits = OP_LOAD_CONST
+    bits |= (value & mask(BITS_CONST)) << SHIFT_AMOUNT
+    return bits.to_bytes(SIZE_LOAD_CONST, byteorder="little")
+
+
+def pack_read_mem(offset):
+    """Pack read_mem command into 2 bytes."""
+    bits = OP_READ_MEM
+    bits |= (offset & mask(BITS_OFFSET)) << SHIFT_AMOUNT
+    return bits.to_bytes(SIZE_READ_MEM, byteorder="little")
+
+
+def pack_write_mem(address):
+    """Pack write_mem command into 4 bytes."""
+    bits = OP_WRITE_MEM
+    bits |= (address & mask(BITS_ADDR)) << SHIFT_AMOUNT
+    return bits.to_bytes(SIZE_WRITE_MEM, byteorder="little")
+
+
+def pack_unary_minus():
+    """Pack unary_minus command into 1 byte."""
+    return bytes([OP_UNARY_MINUS])
+
+
+def assemble_to_bytes(intermediate):
+    """Convert intermediate tuples to a single byte string."""
+    binary_data = b""
+    for inst in intermediate:
+        if inst[0] == "load_const":
+            binary_data += pack_load_const(inst[1])
+        if inst[0] == "read_mem":
+            binary_data += pack_read_mem(inst[1])
+        if inst[0] == "write_mem":
+            binary_data += pack_write_mem(inst[1])
+        if inst[0] == "unary_minus":
+            binary_data += pack_unary_minus()
+    return binary_data
+
+
 def main(argv):
     """Entry point of the assembler."""
     source, binary, test_mode = parse_arguments(argv)
@@ -56,6 +107,13 @@ def main(argv):
         print("Intermediate representation:")
         for item in intermediate:
             print(item)
+
+    bytecode = assemble_to_bytes(intermediate)
+    with open(binary, "wb") as file:
+        file.write(bytecode)
+
+    print(f"Assembled {len(intermediate)} commands")
+    print(f"File size: {len(bytecode)} bytes")
 
 
 if __name__ == "__main__":
